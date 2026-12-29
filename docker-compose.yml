@@ -1,0 +1,22 @@
+services:
+  wg-stress:
+    build: .
+    container_name: wg-stress
+    restart: "no"
+    env_file:
+      - .env
+    cap_add:
+      - NET_ADMIN
+      - SYS_ADMIN
+    # Diperlukan untuk membuat Linux network namespace (ip netns) di dalam container
+    security_opt:
+      - apparmor=unconfined
+    sysctls:
+      - net.ipv4.conf.all.src_valid_mark=1
+    volumes:
+      - ./output:/app/output
+    # Naikkan batas file descriptor agar aman untuk ratusan interface/proses
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536

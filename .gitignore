@@ -1,0 +1,6 @@
+# Jangan commit secret & private key ke GitHub
+.env
+output/
+__pycache__/
+*.pyc
+.DS_Store
