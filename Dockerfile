@@ -13,6 +13,7 @@ RUN apk add --no-cache \
 WORKDIR /app
 
 COPY scripts/ /app/scripts/
+COPY dashboard/ /app/dashboard/
 RUN sed -i 's/\r$//' /app/scripts/*.sh /app/scripts/*.py \
     && chmod +x /app/scripts/*.sh /app/scripts/*.py
 

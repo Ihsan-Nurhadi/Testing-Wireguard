@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WireGuard Monitoring Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --surface: #171a21;
+      --surface-2: #1f242e;
+      --border: #2a313f;
+      --text: #e6eaf2;
+      --muted: #8b95a7;
+      --accent: #ef4444;
+      --green: #22c55e;
+      --blue: #3b82f6;
+      --cyan: #06b6d4;
+      --amber: #f59e0b;
+      --purple: #a855f7;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container { max-width: 1400px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-dot {
+      width: 12px; height: 12px; border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+    .brand h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+    .brand .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 999px;
+      font-size: 12px; font-weight: 600;
+      background: var(--surface); border: 1px solid var(--border);
+    }
+    .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .pill.ok { border-color: rgba(34, 197, 94, 0.4); color: #86efac; }
+    .pill.ok .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .pill.error { border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+    .pill.error .dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+    button {
+      background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 12px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: border-color 0.15s, background 0.15s;
+    }
+    button:hover { border-color: #4b5563; background: #262c38; }
+
+    .error-banner {
+      display: none;
+      margin-bottom: 16px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+      font-size: 13px;
+    }
+    .error-banner.show { display: block; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .kpi .label { font-size: 12px; color: var(--muted); font-weight: 500; }
+    .kpi .value { font-size: 28px; font-weight: 700; margin: 6px 0 4px; letter-spacing: -0.5px; }
+    .kpi .hint { font-size: 12px; color: var(--muted); }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 960px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card-header {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 8px; margin-bottom: 12px;
+    }
+    .card-title { font-size: 14px; font-weight: 600; }
+    .card-legend { display: flex; gap: 12px; font-size: 11px; color: var(--muted); }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+    .chart-wrap { position: relative; width: 100%; height: 220px; }
+    canvas { width: 100%; height: 100%; display: block; }
+
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 960px) {
+      .bottom-grid { grid-template-columns: 1fr; }
+    }
+
+    .donut-wrap { height: 210px; position: relative; }
+    .donut-stats { margin-top: 10px; display: grid; gap: 6px; font-size: 13px; }
+    .donut-row { display: flex; justify-content: space-between; align-items: center; color: var(--muted); }
+    .donut-row strong { color: var(--text); }
+
+    .table-controls {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center;
+    }
+    input[type="search"], select {
+      background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 13px; outline: none;
+    }
+    input[type="search"] { flex: 1; min-width: 180px; }
+    input[type="search"]:focus, select:focus { border-color: var(--blue); }
+
+    .table-scroll { max-height: 360px; overflow: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th {
+      position: sticky; top: 0; background: var(--surface-2);
+      color: var(--muted); font-weight: 600; font-size: 12px;
+    }
+    tr:hover td { background: rgba(255, 255, 255, 0.02); }
+    .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+    .status-online { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    .status-offline { background: #64748b; }
+    .status-disabled { background: var(--accent); }
+    .tag {
+      display: inline-block; padding: 2px 6px; border-radius: 4px;
+      font-size: 10px; font-weight: 600; margin-left: 6px;
+      background: rgba(168, 85, 247, 0.18); color: #d8b4fe;
+    }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .note {
+      margin-top: 16px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <div>
+          <h1>WireGuard Monitoring Dashboard</h1>
+          <div class="sub" id="targetUrl">Memuat target...</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <div class="pill" id="statusPill"><span class="dot"></span><span id="statusText">Connecting</span></div>
+        <div class="pill" id="updatedPill">Update: -</div>
+        <button id="togglePauseBtn">Pause</button>
+        <button id="refreshBtn">Refresh</button>
+      </div>
+    </header>
+
+    <div class="error-banner" id="errorBanner"></div>
+
+    <section class="kpi-grid">
+      <div class="kpi">
+        <div class="label">Client Online (&lt;180s)</div>
+        <div class="value" id="kpiOnline">-</div>
+        <div class="hint" id="kpiOnlineHint">Menunggu data...</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Total Data Transfer</div>
+        <div class="value" id="kpiTotalData">-</div>
+        <div class="hint" id="kpiTotalDataHint">RX: - | TX: -</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Kecepatan Real-time</div>
+        <div class="value" id="kpiRate">-</div>
+        <div class="hint" id="kpiRateHint">↓ - | ↑ -</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Response Time API wg-easy</div>
+        <div class="value" id="kpiLatency">-</div>
+        <div class="hint" id="kpiLatencyHint">Indikator lag / crash GUI</div>
+      </div>
+    </section>
+
+    <section class="charts-grid">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Client Online vs Total</div>
+          <div class="card-legend">
+            <span class="legend-item"><span class="swatch" style="background:var(--green)"></span>Online</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--blue)"></span>Total</span>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="chartPeers"></canvas></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Throughput Traffic (KB/s)</div>
+          <div class="card-legend">
+            <span class="legend-item"><span class="swatch" style="background:var(--cyan)"></span>RX (Download)</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--purple)"></span>TX (Upload)</span>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="chartTraffic"></canvas></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Latensi API wg-easy (ms)</div>
+          <div class="card-legend">
+            <span class="legend-item"><span class="swatch" style="background:var(--amber)"></span>Response ms</span>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="chartLatency"></canvas></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Top 10 Client (Total RX + TX)</div>
+          <div class="card-legend"><span class="legend-item">Auto-sorted</span></div>
+        </div>
+        <div class="chart-wrap"><canvas id="chartTop"></canvas></div>
+      </div>
+    </section>
+
+    <section class="bottom-grid">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Distribusi Status</div>
+        </div>
+        <div class="donut-wrap"><canvas id="chartDonut"></canvas></div>
+        <div class="donut-stats">
+          <div class="donut-row"><span><span class="status-dot status-online"></span>Online</span><strong id="dOnline">0</strong></div>
+          <div class="donut-row"><span><span class="status-dot status-offline"></span>Offline</span><strong id="dOffline">0</strong></div>
+          <div class="donut-row"><span><span class="status-dot status-disabled"></span>Disabled</span><strong id="dDisabled">0</strong></div>
+          <div class="donut-row"><span>Dummy Peers</span><strong id="dDummy">0 / 0</strong></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Daftar Client</div>
+          <div class="card-legend" id="tableCount">0 client</div>
+        </div>
+        <div class="table-controls">
+          <input type="search" id="searchInput" placeholder="Cari nama atau IP client..." />
+          <select id="filterSelect">
+            <option value="all">Semua</option>
+            <option value="online">Online saja</option>
+            <option value="offline">Offline saja</option>
+            <option value="dummy">Dummy saja</option>
+            <option value="real">Non-dummy saja</option>
+          </select>
+          <select id="sortSelect">
+            <option value="traffic">Urut: Traffic tertinggi</option>
+            <option value="online">Urut: Online dulu</option>
+            <option value="name">Urut: Nama</option>
+          </select>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Client</th>
+                <th>IP</th>
+                <th>Status</th>
+                <th>Handshake</th>
+                <th class="num">RX</th>
+                <th class="num">TX</th>
+                <th class="num">Total</th>
+              </tr>
+            </thead>
+            <tbody id="clientRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div class="note">
+      Data diambil langsung dari API wg-easy (URL + username + password). Untuk metrik CPU/RAM OS VPS, gunakan agent tambahan seperti Glances, Netdata, atau Node Exporter.
+    </div>
+  </div>
+
+  <script>
+    let latestData = null;
+    let paused = false;
+    let pollTimer = null;
+
+    function fmtBytes(bytes) {
+      if (!bytes || bytes <= 0) return "0 B";
+      const units = ["B", "KB", "MB", "GB", "TB"];
+      let i = 0;
+      let v = bytes;
+      while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+      return `${v >= 100 || i === 0 ? v.toFixed(0) : v.toFixed(2)} ${units[i]}`;
+    }
+
+    function fmtAge(sec) {
+      if (sec === null || sec === undefined) return "Belum pernah";
+      if (sec < 60) return `${sec}s lalu`;
+      if (sec < 3600) return `${Math.floor(sec / 60)}m ${sec % 60}s lalu`;
+      return `${Math.floor(sec / 3600)}j ${Math.floor((sec % 3600) / 60)}m lalu`;
+    }
+
+    function setupCanvas(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(100, Math.floor(rect.width));
+      const h = Math.max(100, Math.floor(rect.height));
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      return { ctx, w, h };
+    }
+
+    function drawLineChart(canvasId, labels, series, unitLabel = "") {
+      const canvas = document.getElementById(canvasId);
+      const { ctx, w, h } = setupCanvas(canvas);
+      const pad = { top: 14, right: 14, bottom: 26, left: 48 };
+      const cw = w - pad.left - pad.right;
+      const ch = h - pad.top - pad.bottom;
+
+      let maxVal = 1;
+      for (const s of series) {
+        for (const v of s.data) {
+          if (v > maxVal) maxVal = v;
+        }
+      }
+      maxVal = maxVal * 1.15;
+
+      // Grid lines
+      ctx.strokeStyle = "#242b38";
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#8b95a7";
+      ctx.font = "11px sans-serif";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+
+      const ticks = 4;
+      for (let i = 0; i <= ticks; i++) {
+        const y = pad.top + ch - (i / ticks) * ch;
+        const val = (i / ticks) * maxVal;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(w - pad.right, y);
+        ctx.stroke();
+        const label = maxVal >= 10 ? Math.round(val).toString() : val.toFixed(1);
+        ctx.fillText(label + unitLabel, pad.left - 6, y);
+      }
+
+      if (labels.length === 0) {
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#8b95a7";
+        ctx.fillText("Menunggu sampel...", w / 2, h / 2);
+        return;
+      }
+
+      // X labels
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      const xStep = Math.max(1, Math.ceil(labels.length / 5));
+      for (let i = 0; i < labels.length; i += xStep) {
+        const x = labels.length === 1 ? pad.left + cw / 2 : pad.left + (i / (labels.length - 1)) * cw;
+        ctx.fillText(labels[i], x, h - pad.bottom + 6);
+      }
+
+      // Series lines + area fill
+      for (const s of series) {
+        if (!s.data.length) continue;
+        ctx.beginPath();
+        s.data.forEach((v, i) => {
+          const x = s.data.length === 1 ? pad.left + cw / 2 : pad.left + (i / (s.data.length - 1)) * cw;
+          const y = pad.top + ch - (v / maxVal) * ch;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        if (s.fill && s.data.length > 1) {
+          ctx.lineTo(pad.left + cw, pad.top + ch);
+          ctx.lineTo(pad.left, pad.top + ch);
+          ctx.closePath();
+          ctx.fillStyle = s.fill;
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawTopBarChart(canvasId, clients) {
+      const canvas = document.getElementById(canvasId);
+      const { ctx, w, h } = setupCanvas(canvas);
+      const top = [...clients].sort((a, b) => b.total_bytes - a.total_bytes).slice(0, 8);
+      if (top.length === 0) {
+        ctx.fillStyle = "#8b95a7";
+        ctx.font = "12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Belum ada client", w / 2, h / 2);
+        return;
+      }
+
+      const maxVal = Math.max(1, top[0].total_bytes);
+      const padLeft = 110;
+      const padRight = 72;
+      const padTop = 8;
+      const rowH = Math.max(18, Math.floor((h - padTop * 2) / top.length));
+      const barH = Math.max(10, rowH - 8);
+      const cw = Math.max(40, w - padLeft - padRight);
+
+      ctx.font = "11px sans-serif";
+      ctx.textBaseline = "middle";
+
+      top.forEach((c, i) => {
+        const y = padTop + i * rowH + rowH / 2;
+        const bw = (c.total_bytes / maxVal) * cw;
+
+        ctx.fillStyle = "#cbd5e1";
+        ctx.textAlign = "right";
+        const nm = c.name.length > 14 ? c.name.slice(0, 13) + "…" : c.name;
+        ctx.fillText(nm, padLeft - 8, y);
+
+        ctx.fillStyle = "#222936";
+        ctx.fillRect(padLeft, y - barH / 2, cw, barH);
+
+        ctx.fillStyle = c.online ? "#22c55e" : "#3b82f6";
+        ctx.fillRect(padLeft, y - barH / 2, Math.max(2, bw), barH);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.textAlign = "left";
+        ctx.fillText(fmtBytes(c.total_bytes), padLeft + cw + 6, y);
+      });
+    }
+
+    function drawDonut(canvasId, online, offline, disabled) {
+      const canvas = document.getElementById(canvasId);
+      const { ctx, w, h } = setupCanvas(canvas);
+      const total = online + offline + disabled;
+      const cx = w / 2;
+      const cy = h / 2;
+      const r = Math.min(w, h) / 2 - 14;
+      const lw = 22;
+
+      if (total === 0) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = "#2a313f";
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      } else {
+        const parts = [
+          { val: online, color: "#22c55e" },
+          { val: offline, color: "#64748b" },
+          { val: disabled, color: "#ef4444" },
+        ];
+        let angle = -Math.PI / 2;
+        for (const p of parts) {
+          if (p.val <= 0) continue;
+          const slice = (p.val / total) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, angle, angle + slice);
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = lw;
+          ctx.stroke();
+          angle += slice;
+        }
+      }
+
+      ctx.fillStyle = "#e6eaf2";
+      ctx.font = "bold 24px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(total), cx, cy - 8);
+      ctx.fillStyle = "#8b95a7";
+      ctx.font = "11px sans-serif";
+      ctx.fillText("Total Client", cx, cy + 14);
+    }
+
+    function renderTable() {
+      if (!latestData) return;
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const filter = document.getElementById("filterSelect").value;
+      const sort = document.getElementById("sortSelect").value;
+
+      let list = [...latestData.clients];
+      if (q) {
+        list = list.filter(c => c.name.toLowerCase().includes(q) || c.ip.toLowerCase().includes(q));
+      }
+      if (filter === "online") list = list.filter(c => c.online);
+      else if (filter === "offline") list = list.filter(c => !c.online && c.enabled);
+      else if (filter === "dummy") list = list.filter(c => c.is_dummy);
+      else if (filter === "real") list = list.filter(c => !c.is_dummy);
+
+      if (sort === "traffic") list.sort((a, b) => b.total_bytes - a.total_bytes);
+      else if (sort === "online") list.sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
+      else list.sort((a, b) => a.name.localeCompare(b.name));
+
+      document.getElementById("tableCount").textContent = `${list.length} client`;
+
+      const tbody = document.getElementById("clientRows");
+      tbody.innerHTML = list.map(c => {
+        const statusCls = !c.enabled ? "status-disabled" : c.online ? "status-online" : "status-offline";
+        const statusTxt = !c.enabled ? "Disabled" : c.online ? "Online" : "Offline";
+        const tag = c.is_dummy ? `<span class="tag">dummy</span>` : "";
+        return `
+          <tr>
+            <td>${escapeHtml(c.name)}${tag}</td>
+            <td>${escapeHtml(c.ip)}</td>
+            <td><span class="status-dot ${statusCls}"></span>${statusTxt}</td>
+            <td>${fmtAge(c.handshake_age_s)}</td>
+            <td class="num">${fmtBytes(c.rx)}</td>
+            <td class="num">${fmtBytes(c.tx)}</td>
+            <td class="num"><strong>${fmtBytes(c.total_bytes)}</strong></td>
+          </tr>`;
+      }).join("");
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    function renderAll(data) {
+      latestData = data;
+      const s = data.summary;
+
+      document.getElementById("targetUrl").textContent = `Target API: ${data.target_url} • Polling tiap ${data.poll_interval}s`;
+      document.getElementById("updatedPill").textContent = `Update: ${data.updated_at || "-"}`;
+
+      const pill = document.getElementById("statusPill");
+      const stTxt = document.getElementById("statusText");
+      const banner = document.getElementById("errorBanner");
+
+      if (data.status === "ok") {
+        pill.className = "pill ok";
+        stTxt.textContent = "Terhubung";
+        banner.className = "error-banner";
+        banner.textContent = "";
+      } else if (data.status === "error") {
+        pill.className = "pill error";
+        stTxt.textContent = "Error / Timeout";
+        banner.className = "error-banner show";
+        banner.textContent = `Gagal menghubungi wg-easy: ${data.error || "Unknown error"}`;
+      } else {
+        pill.className = "pill";
+        stTxt.textContent = "Connecting...";
+      }
+
+      document.getElementById("kpiOnline").textContent = `${s.online} / ${s.total}`;
+      document.getElementById("kpiOnlineHint").textContent = `Dummy online: ${s.dummy_online} / ${s.dummy_total}`;
+
+      document.getElementById("kpiTotalData").textContent = fmtBytes(s.total_rx + s.total_tx);
+      document.getElementById("kpiTotalDataHint").textContent = `↓ ${fmtBytes(s.total_rx)} | ↑ ${fmtBytes(s.total_tx)}`;
+
+      document.getElementById("kpiRate").textContent = `${fmtBytes(s.rx_rate_bps + s.tx_rate_bps)}/s`;
+      document.getElementById("kpiRateHint").textContent = `↓ ${fmtBytes(s.rx_rate_bps)}/s | ↑ ${fmtBytes(s.tx_rate_bps)}/s`;
+
+      const latEl = document.getElementById("kpiLatency");
+      latEl.textContent = `${s.latency_ms} ms`;
+      latEl.style.color = s.latency_ms > 2000 ? "#ef4444" : s.latency_ms > 700 ? "#f59e0b" : "#e6eaf2";
+
+      document.getElementById("dOnline").textContent = s.online;
+      document.getElementById("dOffline").textContent = s.offline;
+      document.getElementById("dDisabled").textContent = s.disabled;
+      document.getElementById("dDummy").textContent = `${s.dummy_online} / ${s.dummy_total}`;
+
+      const h = data.history || [];
+      const labels = h.map(p => p.t);
+
+      drawLineChart("chartPeers", labels, [
+        { data: h.map(p => p.total), color: "#3b82f6", fill: "rgba(59,130,246,0.08)" },
+        { data: h.map(p => p.online), color: "#22c55e", fill: "rgba(34,197,94,0.18)" },
+      ]);
+      drawLineChart("chartTraffic", labels, [
+        { data: h.map(p => p.rx_rate_kbps), color: "#06b6d4", fill: "rgba(6,182,212,0.14)" },
+        { data: h.map(p => p.tx_rate_kbps), color: "#a855f7", fill: "rgba(168,85,247,0.12)" },
+      ], " ");
+      drawLineChart("chartLatency", labels, [
+        { data: h.map(p => p.latency_ms), color: "#f59e0b", fill: "rgba(245,158,11,0.14)" },
+      ], "");
+      drawTopBarChart("chartTop", data.clients || []);
+      drawDonut("chartDonut", s.online, s.offline, s.disabled);
+
+      renderTable();
+    }
+
+    async function fetchStats() {
+      try {
+        const resp = await fetch("/api/stats", { cache: "no-store" });
+        const data = await resp.json();
+        renderAll(data);
+      } catch (e) {
+        const pill = document.getElementById("statusPill");
+        pill.className = "pill error";
+        document.getElementById("statusText").textContent = "Dashboard Server Down";
+      }
+    }
+
+    document.getElementById("searchInput").addEventListener("input", renderTable);
+    document.getElementById("filterSelect").addEventListener("change", renderTable);
+    document.getElementById("sortSelect").addEventListener("change", renderTable);
+    document.getElementById("refreshBtn").addEventListener("click", fetchStats);
+    document.getElementById("togglePauseBtn").addEventListener("click", (e) => {
+      paused = !paused;
+      e.target.textContent = paused ? "Resume" : "Pause";
+    });
+
+    window.addEventListener("resize", () => { if (latestData) renderAll(latestData); });
+
+    fetchStats();
+    pollTimer = setInterval(() => { if (!paused) fetchStats(); }, 3000);
+  </script>
+</body>
+</html>

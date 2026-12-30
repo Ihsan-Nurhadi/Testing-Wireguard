@@ -20,3 +20,17 @@ services:
       nofile:
         soft: 65536
         hard: 65536
+
+  wg-dashboard:
+    build: .
+    container_name: wg-dashboard
+    profiles: ["dashboard"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - DASHBOARD_PORT=3021
+    entrypoint: ["python3", "/app/scripts/dashboard.py"]
+    ports:
+      - "${DASHBOARD_PORT:-3021}:3021"
+

@@ -97,7 +97,32 @@ docker exec wg-easy wg show wg0 latest-handshakes | awk '$2>0' | wc -l
 
 ---
 
-## 5. Stop & Hapus Semua `dummy-*` dari GUI `wg-easy`
+## 5. Live Monitoring Dashboard (Grafik Real-time)
+
+Project ini sudah dilengkapi dashboard web ringan untuk memantau **`wg-easy` dari luar** hanya bermodalkan URL, username, dan password di `.env`:
+- **Grafik Client Online vs Total** (real-time)
+- **Grafik Throughput RX / TX (KB/s)**
+- **Grafik Latensi API `wg-easy` (ms)** — untuk deteksi dini GUI lambat/timeout/crash
+- **Top 10 Client** berdasarkan pemakaian data + **Donut distribusi status**
+- **Tabel Client** dengan pencarian, filter (`Online` / `Offline` / `Dummy` / `Non-dummy`), dan sorting
+
+> **Catatan:** Dashboard ini **tidak** menampilkan CPU/RAM VPS karena API `wg-easy` tidak menyediakan metrik OS. Untuk CPU/RAM VPS, gunakan agent tambahan seperti Glances, Netdata, atau Node Exporter.
+
+**Cara 1 — Jalankan langsung dengan Python (Windows / Linux, tanpa Docker):**
+```bash
+python scripts/dashboard.py
+```
+Lalu buka **`http://localhost:3021`** di browser.
+
+**Cara 2 — Jalankan lewat Docker:**
+```bash
+docker compose --profile dashboard up -d --build wg-dashboard
+```
+Lalu buka **`http://<IP_HOST>:3021`** di browser.
+
+---
+
+## 6. Stop & Hapus Semua `dummy-*` dari GUI `wg-easy`
 
 1. Hentikan container & bersihkan 200 `netns`:
    ```bash
