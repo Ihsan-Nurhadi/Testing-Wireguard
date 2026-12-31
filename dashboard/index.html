@@ -73,6 +73,33 @@
     }
     button:hover { border-color: #4b5563; background: #262c38; }
 
+    .export-menu { position: relative; display: inline-block; }
+    .export-btn { border-color: rgba(59, 130, 246, 0.5); color: #93c5fd; }
+    .export-dropdown {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      min-width: 210px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      z-index: 50;
+    }
+    .export-dropdown.open { display: block; }
+    .export-dropdown a {
+      display: block;
+      padding: 8px 10px;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .export-dropdown a:hover { background: var(--surface-2); color: #93c5fd; }
+
     .error-banner {
       display: none;
       margin-bottom: 16px;
@@ -194,6 +221,14 @@
       <div class="header-actions">
         <div class="pill" id="statusPill"><span class="dot"></span><span id="statusText">Connecting</span></div>
         <div class="pill" id="updatedPill">Update: -</div>
+        <div class="export-menu">
+          <button id="exportBtn" class="export-btn">Export Data ▾</button>
+          <div class="export-dropdown" id="exportDropdown">
+            <a href="/api/export/clients.csv" download>Clients (CSV / Excel)</a>
+            <a href="/api/export/history.csv" download>History Grafik (CSV)</a>
+            <a href="/api/export/snapshot.json" download>Full Snapshot (JSON)</a>
+          </div>
+        </div>
         <button id="togglePauseBtn">Pause</button>
         <button id="refreshBtn">Refresh</button>
       </div>
@@ -343,6 +378,18 @@
       if (sec < 60) return `${sec}s lalu`;
       if (sec < 3600) return `${Math.floor(sec / 60)}m ${sec % 60}s lalu`;
       return `${Math.floor(sec / 3600)}j ${Math.floor((sec % 3600) / 60)}m lalu`;
+    }
+
+    function fmtClock(tsSec, fallback) {
+      if (typeof tsSec === "number" && tsSec > 0) {
+        return new Date(tsSec * 1000).toLocaleTimeString("en-GB", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        });
+      }
+      return fallback || "-";
     }
 
     function setupCanvas(canvas) {
@@ -571,7 +618,7 @@
       const s = data.summary;
 
       document.getElementById("targetUrl").textContent = `Target API: ${data.target_url} • Polling tiap ${data.poll_interval}s`;
-      document.getElementById("updatedPill").textContent = `Update: ${data.updated_at || "-"}`;
+      document.getElementById("updatedPill").textContent = `Update: ${fmtClock(data.updated_ts, data.updated_at)}`;
 
       const pill = document.getElementById("statusPill");
       const stTxt = document.getElementById("statusText");
@@ -611,7 +658,7 @@
       document.getElementById("dDummy").textContent = `${s.dummy_online} / ${s.dummy_total}`;
 
       const h = data.history || [];
-      const labels = h.map(p => p.t);
+      const labels = h.map(p => fmtClock(p.ts, p.t));
 
       drawLineChart("chartPeers", labels, [
         { data: h.map(p => p.total), color: "#3b82f6", fill: "rgba(59,130,246,0.08)" },
@@ -650,6 +697,14 @@
       paused = !paused;
       e.target.textContent = paused ? "Resume" : "Pause";
     });
+
+    const exportBtn = document.getElementById("exportBtn");
+    const exportDropdown = document.getElementById("exportDropdown");
+    exportBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      exportDropdown.classList.toggle("open");
+    });
+    document.addEventListener("click", () => exportDropdown.classList.remove("open"));
 
     window.addEventListener("resize", () => { if (latestData) renderAll(latestData); });
 

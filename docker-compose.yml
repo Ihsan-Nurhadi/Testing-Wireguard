@@ -30,6 +30,7 @@ services:
       - .env
     environment:
       - DASHBOARD_PORT=3021
+      - DASHBOARD_TZ_OFFSET_HOURS=${DASHBOARD_TZ_OFFSET_HOURS:-7}
     entrypoint: ["python3", "/app/scripts/dashboard.py"]
     ports:
       - "${DASHBOARD_PORT:-3021}:3021"

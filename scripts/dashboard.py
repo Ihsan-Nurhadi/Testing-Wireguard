@@ -7,7 +7,9 @@ Uses only Python standard library.
 """
 
 import collections
+import csv
 import datetime
+import io
 import json
 import os
 import sys
@@ -26,6 +28,20 @@ from wg_easy_sync import WgEasyClient  # noqa: E402
 
 DASHBOARD_HTML = PROJECT_ROOT / "dashboard" / "index.html"
 MAX_HISTORY = int(os.environ.get("DASHBOARD_MAX_HISTORY", "120"))
+
+
+def get_display_tz() -> datetime.timezone:
+    """Return configured timezone offset (defaults to UTC+7 / WIB)."""
+    try:
+        offset_hours = float(os.environ.get("DASHBOARD_TZ_OFFSET_HOURS", "7"))
+    except ValueError:
+        offset_hours = 7.0
+    return datetime.timezone(datetime.timedelta(hours=offset_hours))
+
+
+def fmt_local_time(ts: float | None = None, fmt: str = "%H:%M:%S") -> str:
+    dt = datetime.datetime.fromtimestamp(ts if ts is not None else time.time(), tz=get_display_tz())
+    return dt.strftime(fmt)
 
 
 def load_dotenv(env_path: Path) -> None:
@@ -97,6 +113,7 @@ class MonitorState:
             "poll_interval": self.poll_interval,
             "prefix": self.prefix,
             "updated_at": None,
+            "updated_ts": None,
             "summary": {
                 "total": 0,
                 "online": 0,
@@ -124,7 +141,7 @@ class MonitorState:
 
     def poll_once(self) -> None:
         now = time.time()
-        ts_label = datetime.datetime.now().strftime("%H:%M:%S")
+        ts_label = fmt_local_time(now, "%H:%M:%S")
         t0 = time.perf_counter()
         try:
             api = self._ensure_login()
@@ -237,6 +254,7 @@ class MonitorState:
                     "poll_interval": self.poll_interval,
                     "prefix": self.prefix,
                     "updated_at": ts_label,
+                    "updated_ts": round(now, 1),
                     "summary": {
                         "total": total,
                         "online": online,
@@ -273,6 +291,7 @@ class MonitorState:
                 self.snapshot["status"] = "error"
                 self.snapshot["error"] = str(exc)
                 self.snapshot["updated_at"] = ts_label
+                self.snapshot["updated_ts"] = round(now, 1)
                 self.snapshot["summary"]["latency_ms"] = latency_ms
                 self.snapshot["history"] = list(self.history)
 
@@ -297,6 +316,15 @@ def make_handler(state: MonitorState):
             self.end_headers()
             self.wfile.write(raw)
 
+        def _send_download(self, raw: bytes, content_type: str, filename: str) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
         def do_GET(self) -> None:
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
@@ -316,6 +344,72 @@ def make_handler(state: MonitorState):
                 with state.lock:
                     payload = dict(state.snapshot)
                 self._send_json(payload)
+                return
+
+            if path == "/api/export/clients.csv":
+                stamp = fmt_local_time(fmt="%Y%m%d-%H%M%S")
+                buf = io.StringIO()
+                writer = csv.writer(buf)
+                writer.writerow([
+                    "id", "name", "ip", "status", "enabled", "is_dummy",
+                    "handshake_age_s", "rx_bytes", "tx_bytes", "total_bytes",
+                    "rx_mb", "tx_mb", "total_mb",
+                ])
+                with state.lock:
+                    clients = list(state.snapshot.get("clients", []))
+                for c in clients:
+                    st = "disabled" if not c.get("enabled") else ("online" if c.get("online") else "offline")
+                    rx = c.get("rx", 0)
+                    tx = c.get("tx", 0)
+                    tot = c.get("total_bytes", rx + tx)
+                    writer.writerow([
+                        c.get("id", ""), c.get("name", ""), c.get("ip", ""),
+                        st, c.get("enabled", True), c.get("is_dummy", False),
+                        c.get("handshake_age_s", ""),
+                        rx, tx, tot,
+                        f"{rx / 1048576:.2f}", f"{tx / 1048576:.2f}", f"{tot / 1048576:.2f}",
+                    ])
+                self._send_download(
+                    buf.getvalue().encode("utf-8-sig"),
+                    "text/csv; charset=utf-8",
+                    f"wg-clients-{stamp}.csv",
+                )
+                return
+
+            if path == "/api/export/history.csv":
+                stamp = fmt_local_time(fmt="%Y%m%d-%H%M%S")
+                buf = io.StringIO()
+                writer = csv.writer(buf)
+                writer.writerow([
+                    "time", "timestamp", "online", "total", "dummy_online",
+                    "rx_rate_kbps", "tx_rate_kbps", "latency_ms", "ok",
+                ])
+                with state.lock:
+                    history = list(state.snapshot.get("history", []))
+                for p in history:
+                    writer.writerow([
+                        p.get("t", ""), p.get("ts", ""),
+                        p.get("online", 0), p.get("total", 0), p.get("dummy_online", 0),
+                        p.get("rx_rate_kbps", 0), p.get("tx_rate_kbps", 0),
+                        p.get("latency_ms", 0), p.get("ok", True),
+                    ])
+                self._send_download(
+                    buf.getvalue().encode("utf-8-sig"),
+                    "text/csv; charset=utf-8",
+                    f"wg-history-{stamp}.csv",
+                )
+                return
+
+            if path == "/api/export/snapshot.json":
+                stamp = fmt_local_time(fmt="%Y%m%d-%H%M%S")
+                with state.lock:
+                    payload = dict(state.snapshot)
+                raw = json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
+                self._send_download(
+                    raw,
+                    "application/json; charset=utf-8",
+                    f"wg-snapshot-{stamp}.json",
+                )
                 return
 
             if path == "/api/health":
